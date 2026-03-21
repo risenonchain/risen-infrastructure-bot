@@ -35,7 +35,7 @@ process.on("uncaughtException", (err) => {
 // =============================
 // CONFIG
 // =============================
-const CONTRACT_ADDRESS = "0xCONTRACT_ADDRESS";
+const CONTRACT_ADDRESS = "0x4052fba357d000c74e1e90222a3894b083993a6d";
 const PANCAKE_LINK = `https://pancakeswap.finance/swap?outputCurrency=${CONTRACT_ADDRESS}`;
 const CHART_LINK = "https://dexscreener.com/bsc/pair_address";
 const WEBSITE_LINK = "https://risenonchain.net";
