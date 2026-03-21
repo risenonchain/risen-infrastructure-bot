@@ -37,7 +37,7 @@ process.on("uncaughtException", (err) => {
 // =============================
 const CONTRACT_ADDRESS = "0x4052fba357d000c74e1e90222a3894b083993a6d";
 const PANCAKE_LINK = `https://pancakeswap.finance/swap?outputCurrency=${CONTRACT_ADDRESS}`;
-const CHART_LINK = "https://dexscreener.com/bsc/pair_address";
+const CHART_LINK = "https://dexscreener.com/bsc/0x7d8771ef1a3b686ec8223f51cbdc46a0f3b202a6";
 const WEBSITE_LINK = "https://risenonchain.net";
 const LITEPAPER_LINK = "https://risenonchain.net/litepaper";
 
