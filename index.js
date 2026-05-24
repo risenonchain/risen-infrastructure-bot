@@ -1,5 +1,6 @@
 require("dotenv").config();
 const TelegramBot = require("node-telegram-bot-api");
+const https = require("https");
 
 // =============================
 // ENV VALIDATION
@@ -39,18 +40,21 @@ const CONTRACT_ADDRESS = "CA";
 const PANCAKE_LINK = `https://pancakeswap.finance/swap?outputCurrency=${CONTRACT_ADDRESS}`;
 const CHART_LINK = "https://dexscreener.com/bsc/PA";
 const WEBSITE_LINK = "https://risenonchain.net";
-const LITEPAPER_LINK = "https://risenonchain.net/litepaper";
+const litpaperLink = "https://risenonchain.net/litepaper";
+const GUARDIAN_API_BASE = process.env.GUARDIAN_API_BASE || "https://risen-rush-backend.onrender.com";
 
 // =============================
 // HOME TEXT
 // =============================
-const HOME_TEXT = `RISEN Infrastructure Panel
+const HOME_TEXT = `🛡️ <b>RISEN Infrastructure Panel v2.0</b>
 
 <b>⭐ CORE UTILITIES</b>
-<b>🌉 Memecoin Coin Bridge</b> — structured cross-asset movement
+<b>🛡️ RISEN Guardian</b> — multichain security intelligence
+<b>🌉 Neural Bridge</b> — structured cross-asset movement
 <b>🧹 Dust Sweeper</b> — consolidate fragmented balances
+<b>⚡ Secure Swap</b> — protected on-chain trading
 
-<i>Structure over spectacle.</i>
+<i>Intelligence over impulse.</i>
 
 Select an option below:`;
 
@@ -60,16 +64,12 @@ Select an option below:`;
 const mainMenu = {
   reply_markup: {
     inline_keyboard: [
-      [{ text: "✨ 🌉 Memecoin Coin Bridge", callback_data: "bridge" }],
-      [{ text: "⚡ 🧹 Dust Sweeper", callback_data: "dust" }],
-
-      [
-        { text: "🟢 Buy $RSN", url: PANCAKE_LINK },
-        { text: "📈 View Chart", url: CHART_LINK },
-      ],
+      [{ text: "🛡️ RISEN Guardian Scan", callback_data: "guardian" }],
+      [{ text: "⚡ Neural Bridge", callback_data: "bridge" }, { text: "🧹 Dust Sweeper", callback_data: "dust" }],
+      [{ text: "🔄 Secure Swap", callback_data: "swap" }],
       [
         { text: "📊 Token Status", callback_data: "status" },
-        { text: "💧 Liquidity", callback_data: "liquidity" },
+        { text: "📈 View Chart", url: CHART_LINK },
       ],
       [
         { text: "🧱 Contract", callback_data: "contract" },
@@ -109,6 +109,155 @@ async function editOrSend(chatId, messageId, text, keyboard) {
     });
   }
 }
+
+// =============================
+// BOT UTILS
+// =============================
+function backendRequest(method, path, body = null) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(`${GUARDIAN_API_BASE}${path}`);
+    const options = {
+      method: method,
+      headers: {
+        "X-Bot-Secret": process.env.BOT_TOKEN,
+        "Content-Type": "application/json"
+      }
+    };
+
+    const req = https.request(url, options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const result = JSON.parse(data);
+          if (res.statusCode >= 400) reject(new Error(result.detail || "Request failed"));
+          else resolve(result);
+        } catch (e) { reject(new Error("Invalid server response")); }
+      });
+    });
+
+    req.on('error', (err) => reject(err));
+    if (body) req.write(JSON.stringify(body));
+    req.end();
+  });
+}
+
+// =============================
+// LINK COMMAND
+// =============================
+bot.onText(/\/link (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const email = match[1].trim();
+
+  try {
+    await backendRequest("POST", `/bot/link?chat_id=${chatId}&email=${email}`);
+    bot.sendMessage(chatId, `✅ <b>Account Linked Successfully!</b>\nLinked to: <code>${email}</code>\n\nYou can now access <b>Secure Swap</b> and <b>Wallet Intelligence</b>.`, { parse_mode: "HTML" });
+  } catch (err) {
+    bot.sendMessage(chatId, `❌ <b>Linking Failed:</b> ${err.message}`, { parse_mode: "HTML" });
+  }
+});
+
+// =============================
+// WALLET COMMAND
+// =============================
+bot.onText(/\/wallet/, async (msg) => {
+  const chatId = msg.chat.id;
+
+  try {
+    const response = await backendRequest("GET", `/bot/wallet/${chatId}`);
+
+    if (response.status === "empty") {
+      const text = `🛡️ <b>Secure Wallet Node</b>\n\nNo trading wallet detected for this account.\n\nTo generate a non-custodial wallet, use:\n<code>/create_wallet [YOUR_PIN]</code>\n\n<i>⚠️ Use at least 4 digits. Private keys are encrypted using this PIN + System Secret.</i>`;
+      bot.sendMessage(chatId, text, { parse_mode: "HTML" });
+    } else {
+      const text = `🛡️ <b>Secure Wallet Node</b>
+
+<b>Address:</b> <code>${response.address}</code>
+<b>Network:</b> ${response.network.toUpperCase()}
+<b>Balance:</b> 💰 <b>${response.balance_bnb.toFixed(4)} BNB</b>
+
+<i>All keys are stored in the RISEN Shielded Layer.</i>`;
+      bot.sendMessage(chatId, text, { parse_mode: "HTML" });
+    }
+  } catch (err) {
+    bot.sendMessage(chatId, `❌ <b>Wallet Error:</b> ${err.message}`, { parse_mode: "HTML" });
+  }
+});
+
+// =============================
+// CREATE WALLET COMMAND
+// =============================
+bot.onText(/\/create_wallet (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const pin = match[1].trim();
+
+  // Delete the PIN message immediately for security
+  bot.deleteMessage(chatId, msg.message_id).catch(() => {});
+
+  try {
+    const response = await backendRequest("POST", `/bot/wallet/create?chat_id=${chatId}&pin=${pin}`);
+    bot.sendMessage(chatId, `✅ <b>Wallet Generated!</b>\nAddress: <code>${response.address}</code>\n\nYour private key is now encrypted in the Shielded Layer. <b>Do not forget your PIN.</b>`, { parse_mode: "HTML" });
+  } catch (err) {
+    bot.sendMessage(chatId, `❌ <b>Generation Failed:</b> ${err.message}`, { parse_mode: "HTML" });
+  }
+});
+
+// =============================
+// SCAN COMMAND
+// =============================
+bot.onText(/\/scan (\w+) (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const network = match[1].toLowerCase();
+  const address = match[2].trim();
+
+  const statusMsg = await bot.sendMessage(chatId, `🔍 <b>Consulting Guardian Intelligence...</b>\nNetwork: <code>${network.toUpperCase()}</code>\nTarget: <code>${address}</code>`, { parse_mode: "HTML" });
+
+  const url = `${GUARDIAN_API_BASE}/guardian/scan/${address}?network=${network}`;
+
+  https.get(url, (res) => {
+    let data = '';
+    res.on('data', (chunk) => { data += chunk; });
+    res.on('end', () => {
+      try {
+        const result = JSON.parse(data);
+        if (res.statusCode !== 200) throw new Error(result.detail || "Scan failed");
+
+        const safetyScore = 100 - (result.risk_score || 0);
+        const riskEmoji = safetyScore > 80 ? "✅" : safetyScore > 50 ? "⚠️" : "🚨";
+
+        const report = `🛡️ <b>Guardian Security Report</b>
+
+<b>Network:</b> ${network.toUpperCase()}
+<b>Safety Score:</b> ${riskEmoji} <b>${safetyScore}/100</b>
+<b>Honeypot:</b> ${result.is_honeypot ? "🚫 DETECTED" : "✅ CLEAN"}
+<b>Buy Tax:</b> ${result.buy_tax}%
+<b>Sell Tax:</b> ${result.sell_tax}%
+
+<b>Verdict:</b> ${safetyScore > 80 ? "Relatively Safe" : safetyScore > 40 ? "Proceed with Caution" : "HIGH DANGER"}
+
+<i>Powered by RISEN AI Intelligence Hub</i>`;
+
+        bot.editMessageText(report, {
+          chat_id: chatId,
+          message_id: statusMsg.message_id,
+          parse_mode: "HTML"
+        });
+      } catch (err) {
+        bot.editMessageText(`❌ <b>Intelligence Error:</b> ${err.message}`, {
+          chat_id: chatId,
+          message_id: statusMsg.message_id,
+          parse_mode: "HTML"
+        });
+      }
+    });
+  }).on("error", (err) => {
+    bot.editMessageText(`❌ <b>Uplink Interrupted:</b> ${err.message}`, {
+      chat_id: chatId,
+      message_id: statusMsg.message_id,
+      parse_mode: "HTML"
+    });
+  });
+});
 
 // =============================
 // START COMMAND
@@ -204,6 +353,37 @@ RISEN is a structured digital asset engineered for durability and disciplined gr
     case "menu":
       text = HOME_TEXT;
       keyboard = mainMenu;
+      break;
+
+    case "guardian":
+      text = `🛡️ <b>RISEN Guardian Intelligence</b>
+
+Execute real-time multichain security scans.
+
+• Honeypot Detection
+• Tax Analysis
+• Proxy Verification
+
+To scan, use command:
+<code>/scan [network] [address]</code>
+
+Supported: <code>bsc, eth, polygon, base, arbitrum</code>`;
+      break;
+
+    case "swap":
+      text = `🔄 <b>Secure Swap Protocol</b>
+
+Execute protected trades directly via Telegram.
+
+1. Link your account: <code>/link [email]</code>
+2. Access wallet: <code>/wallet</code>
+3. Execute swap: (Beta active)
+
+• Guardian-Verified Liquidity
+• Slippage Optimization
+• Anti-MEV Protection
+
+<i>Private beta initialization active.</i>`;
       break;
 
     default:
