@@ -209,6 +209,62 @@ bot.onText(/\/create_wallet (.+)/, async (msg, match) => {
 });
 
 // =============================
+// BUY COMMAND
+// =============================
+bot.onText(/\/buy (\w+) (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const amount = match[1];
+  const address = match[2].trim();
+
+  // 1. Audit First
+  const statusMsg = await bot.sendMessage(chatId, `🔍 <b>Auditing Target...</b>`, { parse_mode: "HTML" });
+
+  try {
+    const scan = await backendRequest("GET", `/guardian/scan/${address}?network=bsc`);
+    const safetyScore = 100 - (scan.risk_score || 0);
+
+    if (scan.is_honeypot || safetyScore < 50) {
+      return bot.editMessageText(`🚨 <b>TRADE ABORTED: HIGH RISK</b>\n\nSafety Score: <b>${safetyScore}/100</b>\nHoneypot: <b>${scan.is_honeypot ? "YES" : "NO"}</b>\n\nGuardian has blocked this trade to protect your capital.`, {
+        chat_id: chatId,
+        message_id: statusMsg.message_id,
+        parse_mode: "HTML"
+      });
+    }
+
+    bot.editMessageText(`✅ <b>Audit Passed.</b> Safety Score: <b>${safetyScore}/100</b>\n\nTo confirm purchase of <b>${amount} BNB</b> worth of this token, please enter your <b>PIN</b>:`, {
+        chat_id: chatId,
+        message_id: statusMsg.message_id,
+        parse_mode: "HTML"
+    });
+
+    // Listen for next message (PIN)
+    const pinListener = async (pinMsg) => {
+      if (pinMsg.chat.id === chatId) {
+        bot.removeListener("message", pinListener);
+        bot.deleteMessage(chatId, pinMsg.message_id).catch(() => {});
+
+        await bot.sendMessage(chatId, `⚡ <b>Transmitting Trade to Shielded Layer...</b>`, { parse_mode: "HTML" });
+
+        try {
+          const trade = await backendRequest("POST", `/bot/trade/buy?chat_id=${chatId}&pin=${pinMsg.text}&token_address=${address}&amount_bnb=${amount}`);
+          bot.sendMessage(chatId, `🚀 <b>Trade Executed!</b>\n\nTransaction Hash: <a href="https://bscscan.com/tx/${trade.tx_hash}">${trade.tx_hash}</a>`, { parse_mode: "HTML" });
+        } catch (err) {
+          bot.sendMessage(chatId, `❌ <b>Execution Error:</b> ${err.message}`, { parse_mode: "HTML" });
+        }
+      }
+    };
+    bot.on("message", pinListener);
+
+  } catch (err) {
+    bot.editMessageText(`❌ <b>Audit Error:</b> ${err.message}`, {
+      chat_id: chatId,
+      message_id: statusMsg.message_id,
+      parse_mode: "HTML"
+    });
+  }
+});
+
+// =============================
 // SCAN COMMAND
 // =============================
 bot.onText(/\/scan (\w+) (.+)/, async (msg, match) => {
