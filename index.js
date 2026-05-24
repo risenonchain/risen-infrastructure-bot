@@ -41,6 +41,7 @@ const PANCAKE_LINK = `https://pancakeswap.finance/swap?outputCurrency=${CONTRACT
 const CHART_LINK = "https://dexscreener.com/bsc/PA";
 const WEBSITE_LINK = "https://risenonchain.net";
 const litpaperLink = "https://risenonchain.net/litepaper";
+const LITEPAPER_LINK = litpaperLink;
 const GUARDIAN_API_BASE = process.env.GUARDIAN_API_BASE || "https://risen-rush-backend.onrender.com";
 
 // =============================
