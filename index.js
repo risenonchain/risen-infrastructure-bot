@@ -170,11 +170,17 @@ bot.onText(/\/wallet/, async (msg) => {
       const text = `🛡️ <b>Secure Wallet Node</b>\n\nNo trading wallet detected for this account.\n\nTo generate a non-custodial wallet, use:\n<code>/create_wallet [YOUR_PIN]</code>\n\n<i>⚠️ Use at least 4 digits. Private keys are encrypted using this PIN + System Secret.</i>`;
       bot.sendMessage(chatId, text, { parse_mode: "HTML" });
     } else {
+      let portfolioText = "";
+      if (response.portfolio && response.portfolio.length > 0) {
+        portfolioText = `\n\n<b>📦 Portfolio Assets:</b>\n` +
+          response.portfolio.map(p => `• ${p.name}: <b>${p.balance.toFixed(2)} ${p.symbol}</b>`).join('\n');
+      }
+
       const text = `🛡️ <b>Secure Wallet Node</b>
 
 <b>Address:</b> <code>${response.address}</code>
 <b>Network:</b> ${response.network.toUpperCase()}
-<b>Balance:</b> 💰 <b>${response.balance_bnb.toFixed(4)} BNB</b>
+<b>Balance:</b> 💰 <b>${response.balance_bnb.toFixed(4)} BNB</b>${portfolioText}
 
 <i>All keys are stored in the RISEN Shielded Layer.</i>`;
       bot.sendMessage(chatId, text, { parse_mode: "HTML" });
@@ -233,14 +239,22 @@ bot.onText(/\/scan (\w+) (.+)/, async (msg, match) => {
 <b>Buy Tax:</b> ${result.buy_tax}%
 <b>Sell Tax:</b> ${result.sell_tax}%
 
-<b>Verdict:</b> ${safetyScore > 80 ? "Relatively Safe" : safetyScore > 40 ? "Proceed with Caution" : "HIGH DANGER"}
+<b>Verdict:</b> ${safetyScore > 80 ? "Relatively Safe" : safetyScore > 40 ? "Proceed with Caution" : "HIGH DANGER"}`;
 
-<i>Powered by RISEN AI Intelligence Hub</i>`;
+        const scanMenu = {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: "🧠 Get AI Verdict (Elite)", callback_data: `ai_verdict_${result.id}` }],
+              [{ text: "⬅ Back to Menu", callback_data: "menu" }]
+            ]
+          }
+        };
 
         bot.editMessageText(report, {
           chat_id: chatId,
           message_id: statusMsg.message_id,
-          parse_mode: "HTML"
+          parse_mode: "HTML",
+          ...scanMenu
         });
       } catch (err) {
         bot.editMessageText(`❌ <b>Intelligence Error:</b> ${err.message}`, {
@@ -387,8 +401,19 @@ Execute protected trades directly via Telegram.
       break;
 
     default:
-      await bot.answerCallbackQuery(query.id);
-      return;
+      if (query.data && query.data.startsWith("ai_verdict_")) {
+        const scanId = query.data.replace("ai_verdict_", "");
+        try {
+          const res = await backendRequest("GET", `/guardian/scan/${scanId}/explain`);
+          text = `🧠 <b>Guardian AI Verdict</b>\n\n${res.explanation}\n\n<i>Synchronized with Neural Hub V2.1</i>`;
+        } catch (err) {
+          text = `❌ <b>AI Access Denied:</b> ${err.message}`;
+        }
+      } else {
+        await bot.answerCallbackQuery(query.id);
+        return;
+      }
+      break;
   }
 
   try {
