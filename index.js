@@ -36,9 +36,9 @@ process.on("uncaughtException", (err) => {
 // =============================
 // CONFIG
 // =============================
-const CONTRACT_ADDRESS = "CA";
+const CONTRACT_ADDRESS = "0xfAae1faAdC569895162c5584ffBCA845f4147777";
 const PANCAKE_LINK = `https://pancakeswap.finance/swap?outputCurrency=${CONTRACT_ADDRESS}`;
-const CHART_LINK = "https://dexscreener.com/bsc/PA";
+const CHART_LINK = `https://dexscreener.com/bsc/${CONTRACT_ADDRESS}`;
 const WEBSITE_LINK = "https://risenonchain.net";
 const litpaperLink = "https://risenonchain.net/litepaper";
 const LITEPAPER_LINK = litpaperLink;
@@ -360,13 +360,12 @@ bot.on("callback_query", async (query) => {
       text = `📊 <b>Token Status</b>
 
 <b>Token:</b> $RSN
-<b>Supply:</b> 1,000,000,000 (Fixed)
+<b>Contract:</b> <code>${CONTRACT_ADDRESS}</code>
 <b>Tax:</b> 3% Buy / 3% Sell
-<b>Anti-Whale:</b> Active
-<b>Max Tx:</b> 1%
-<b>Max Wallet:</b> 1%
+<b>Total Supply:</b> 1,000,000,000
+<b>Ecosystem Sync:</b> Active
 
-<i>Structure over spectacle.</i>`;
+<i>Ecosystem nodes fully operational.</i>`;
       break;
 
     case "liquidity":
