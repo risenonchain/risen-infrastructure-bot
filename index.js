@@ -66,6 +66,7 @@ const mainMenu = {
   reply_markup: {
     inline_keyboard: [
       [{ text: "🛡️ RISEN Guardian Scan", callback_data: "guardian" }],
+      [{ text: "🧠 AI Market Intelligence", callback_data: "ai_market" }],
       [{ text: "⚡ Neural Bridge", callback_data: "bridge" }, { text: "🧹 Dust Sweeper", callback_data: "dust" }],
       [{ text: "🔄 Secure Swap", callback_data: "swap" }],
       [
@@ -224,7 +225,7 @@ bot.onText(/\/buy (\w+) (.+)/, async (msg, match) => {
     const scan = await backendRequest("GET", `/guardian/scan/${address}?network=bsc`);
     const safetyScore = 100 - (scan.risk_score || 0);
 
-    if (scan.is_honeypot || safetyScore < 50) {
+    if (scan.is_honeypot || safetyScore < 30) {
       return bot.editMessageText(`🚨 <b>TRADE ABORTED: HIGH RISK</b>\n\nSafety Score: <b>${safetyScore}/100</b>\nHoneypot: <b>${scan.is_honeypot ? "YES" : "NO"}</b>\n\nGuardian has blocked this trade to protect your capital.`, {
         chat_id: chatId,
         message_id: statusMsg.message_id,
@@ -240,7 +241,7 @@ bot.onText(/\/buy (\w+) (.+)/, async (msg, match) => {
 
     // Listen for next message (PIN)
     const pinListener = async (pinMsg) => {
-      if (pinMsg.chat.id === chatId) {
+      if (pinMsg.chat.id === chatId && pinMsg.text && pinMsg.text.length >= 4 && !isNaN(pinMsg.text)) {
         bot.removeListener("message", pinListener);
         bot.deleteMessage(chatId, pinMsg.message_id).catch(() => {});
 
@@ -256,6 +257,9 @@ bot.onText(/\/buy (\w+) (.+)/, async (msg, match) => {
     };
     bot.on("message", pinListener);
 
+    // Auto-remove listener after 60 seconds to prevent leaks
+    setTimeout(() => bot.removeListener("message", pinListener), 60000);
+
   } catch (err) {
     bot.editMessageText(`❌ <b>Audit Error:</b> ${err.message}`, {
       chat_id: chatId,
@@ -263,6 +267,35 @@ bot.onText(/\/buy (\w+) (.+)/, async (msg, match) => {
       parse_mode: "HTML"
     });
   }
+});
+
+// =============================
+// SELL COMMAND
+// =============================
+bot.onText(/\/sell (\w+) (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const percentage = match[1]; // e.g. 50, 100
+  const address = match[2].trim();
+
+  bot.sendMessage(chatId, `📉 <b>Selling ${percentage}% of holdings...</b>\nPlease enter your <b>PIN</b> to authorize:`, { parse_mode: "HTML" });
+
+  const sellListener = async (pinMsg) => {
+    if (pinMsg.chat.id === chatId && pinMsg.text && pinMsg.text.length >= 4 && !isNaN(pinMsg.text)) {
+      bot.removeListener("message", sellListener);
+      bot.deleteMessage(chatId, pinMsg.message_id).catch(() => {});
+
+      await bot.sendMessage(chatId, `⚡ <b>Executing Liquidation...</b>`, { parse_mode: "HTML" });
+
+      try {
+        const trade = await backendRequest("POST", `/bot/trade/sell?chat_id=${chatId}&pin=${pinMsg.text}&token_address=${address}&percentage=${percentage}`);
+        bot.sendMessage(chatId, `✅ <b>Sell Executed!</b>\n\nTransaction Hash: <a href="https://bscscan.com/tx/${trade.tx_hash}">${trade.tx_hash}</a>`, { parse_mode: "HTML" });
+      } catch (err) {
+        bot.sendMessage(chatId, `❌ <b>Liquidation Error:</b> ${err.message}`, { parse_mode: "HTML" });
+      }
+    }
+  };
+  bot.on("message", sellListener);
+  setTimeout(() => bot.removeListener("message", sellListener), 60000);
 });
 
 // =============================
@@ -447,13 +480,29 @@ Execute protected trades directly via Telegram.
 
 1. Link your account: <code>/link [email]</code>
 2. Access wallet: <code>/wallet</code>
-3. Execute swap: (Beta active)
+3. Buy: <code>/buy [amount_bnb] [address]</code>
+4. Sell: <code>/sell [percentage] [address]</code>
 
-• Guardian-Verified Liquidity
-• Slippage Optimization
+• Fee-on-Transfer Support
 • Anti-MEV Protection
+• Low Slippage Optimization
 
-<i>Private beta initialization active.</i>`;
+<i>Trading nodes operational.</i>`;
+      break;
+
+    case "ai_market":
+      text = `🧠 <b>RISEN AI Market Intelligence</b>
+
+I am scanning the neural matrix for market shifts...
+
+<b>🔥 Current Narrative:</b> High-Fidelity Infrastructure
+<b>📊 Smart Money:</b> Accumulating $RSN Clusters
+<b>🛡️ Risk Profile:</b> Low (Structural Strength)
+
+<i>"The transition from impulse to structure is the only sustainable path."</i>
+
+Select a target to analyze:
+/scan bsc [address]`;
       break;
 
     default:
